@@ -1,6 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { open, rename, unlink } from 'node:fs/promises';
-import { readFile, utils, writeFile } from '@e965/xlsx';
+import { readFile, utils } from '@e965/xlsx';
 import path from 'node:path';
 import type { ClientDetails } from '../pages/clients';
 
@@ -31,7 +30,7 @@ const panEntityTypes: Record<string, string> = {
     Trust: 'T',
     AOP: 'A',
     BOI: 'B',
-    'Co-Operative Society': 'F',
+    'Co-operative Society': 'F',
     Partnership: 'F',
     Individual: 'P',
 };
@@ -123,108 +122,45 @@ function toClientDetails(row: ClientTestDataRow): ClientDetails {
     };
 }
 
-function isFileExistsError(error: unknown): boolean {
-    return error instanceof Error && 'code' in error && error.code === 'EEXIST';
-}
-
-export async function appendAndReadClientTestData(): Promise<ClientDetails> {
+export function createClientTestData(clientType?: string): ClientDetails {
     const workbookPath = path.resolve(__dirname, '../testdata/client-data.xlsx');
-    const lockPath = `${workbookPath}.lock`;
-    const tempPath = `${workbookPath}.${randomUUID()}.tmp.xlsx`;
-    let lockHandle: Awaited<ReturnType<typeof open>> | undefined;
+    const workbook = readFile(workbookPath);
+    const clientTypesWorksheet = workbook.Sheets[clientTypesSheetName];
+    const clientsWorksheet = workbook.Sheets[clientsSheetName];
 
-    for (let attempt = 0; attempt < 300; attempt += 1) {
-        try {
-            lockHandle = await open(lockPath, 'wx');
-            break;
-        } catch (error) {
-            if (!isFileExistsError(error)) {
-                throw error;
-            }
-
-            await new Promise((resolve) => setTimeout(resolve, 100));
-        }
+    if (!clientTypesWorksheet) {
+        throw new Error(`No "${clientTypesSheetName}" worksheet found in ${workbookPath}`);
     }
 
-    if (!lockHandle) {
-        throw new Error(`Timed out waiting to update client test data: ${lockPath}`);
+    if (!clientsWorksheet) {
+        throw new Error(`No "${clientsSheetName}" worksheet found in ${workbookPath}`);
     }
 
-    try {
-        const workbook = readFile(workbookPath);
-        const clientTypesWorksheet = workbook.Sheets[clientTypesSheetName];
-        const clientsWorksheet = workbook.Sheets[clientsSheetName];
+    const clientTypes = utils
+        .sheet_to_json<ClientTypeRow>(clientTypesWorksheet, { defval: '' })
+        .map((row) => row['Client type'].trim())
+        .filter((type) => type.length > 0);
 
-        if (!clientTypesWorksheet) {
-            throw new Error(`No "${clientTypesSheetName}" worksheet found in ${workbookPath}`);
-        }
-
-        if (!clientsWorksheet) {
-            throw new Error(`No "${clientsSheetName}" worksheet found in ${workbookPath}`);
-        }
-
-        const clientTypes = utils
-            .sheet_to_json<ClientTypeRow>(clientTypesWorksheet, { defval: '' })
-            .map((row) => row['Client type'])
-            .filter((clientType) => clientType.length > 0);
-
-        if (clientTypes.length === 0) {
-            throw new Error(`No client types found in the "${clientTypesSheetName}" worksheet`);
-        }
-
-        const clientRows = utils.sheet_to_json<ClientTestDataRow>(clientsWorksheet, {
-            defval: '',
-        });
-        const [template] = clientRows;
-
-        if (!template) {
-            throw new Error(`No client test data template found in the "${clientsSheetName}" worksheet`);
-        }
-
-        const normalizedRows = clientRows.map((row) => ({
-            ...row,
-            'WhatsApp mobile number': row['Mobile number'],
-        }));
-        const nextClientTypeIndex = Math.max(0, clientRows.length - 1) % clientTypes.length;
-        const clientType = clientTypes[nextClientTypeIndex];
-        const newRow = createNewClientRow(template, clientType);
-        const headers = [
-            'Full name',
-            'Client type',
-            'Trade name',
-            'Mobile number',
-            'WhatsApp mobile number',
-            'Email',
-            'Pan',
-            'GSTIN',
-            'Aadhaar',
-        ];
-        workbook.Sheets[clientsSheetName] = utils.json_to_sheet(
-            [...normalizedRows, newRow],
-            { header: headers },
-        );
-        writeFile(workbook, tempPath);
-        await rename(tempPath, workbookPath);
-
-        const savedWorkbook = readFile(workbookPath);
-        const savedClientsWorksheet = savedWorkbook.Sheets[clientsSheetName];
-
-        if (!savedClientsWorksheet) {
-            throw new Error(`No "${clientsSheetName}" worksheet found in ${workbookPath}`);
-        }
-
-        const savedClientRows = utils.sheet_to_json<ClientTestDataRow>(savedClientsWorksheet, {
-            defval: '',
-        });
-        const savedClient = savedClientRows[savedClientRows.length - 1];
-
-        if (!savedClient) {
-            throw new Error(`No client data found in the "${clientsSheetName}" worksheet`);
-        }
-
-        return toClientDetails(savedClient);
-    } finally {
-        await lockHandle.close();
-        await unlink(lockPath);
+    if (clientTypes.length === 0) {
+        throw new Error(`No client types found in the "${clientTypesSheetName}" worksheet`);
     }
+
+    const selectedClientType = clientType ?? clientTypes[0];
+    if (!clientTypes.includes(selectedClientType)) {
+        throw new Error(`Client type "${selectedClientType}" is not listed in the workbook`);
+    }
+
+    const [template] = utils.sheet_to_json<ClientTestDataRow>(clientsWorksheet, {
+        defval: '',
+    });
+
+    if (!template) {
+        throw new Error(`No client test data template found in the "${clientsSheetName}" worksheet`);
+    }
+
+    if (!template['Full name'] || !template['Trade name']) {
+        throw new Error(`The first row in the "${clientsSheetName}" worksheet needs a name and trade name`);
+    }
+
+    return toClientDetails(createNewClientRow(template, selectedClientType));
 }

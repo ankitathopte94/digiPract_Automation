@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export class LoginPage {
     private readonly page: Page;
@@ -14,14 +14,14 @@ export class LoginPage {
 
     }
 
-    async navigateToLoginPage() {
-        await this.page.goto('https://dev-app.digipract.com/login', {
+    async navigateToLoginPage(): Promise<void> {
+        await this.page.goto('/login', {
             waitUntil: 'domcontentloaded',
             timeout: 60_000,
         });
     }
 
-    async Login(username: string, password: string) {
+    async login(username: string, password: string): Promise<void> {
         await this.username.fill(username);
         await this.password.fill(password);
         await this.loginButton.click();

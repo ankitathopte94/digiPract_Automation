@@ -1,2 +1,3 @@
 DIGIPRACT_USERNAME=your-username
 DIGIPRACT_PASSWORD=your-password
+DIGIPRACT_BASE_URL=https://dev-tasks.digipract.com
