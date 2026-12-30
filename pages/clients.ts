@@ -28,6 +28,12 @@ export class ClientsPage {
     private readonly taxAndPiiSection: Locator;
     private readonly confirmedConsentcheckbox: Locator;
     private readonly createdClientButton: Locator;
+    private readonly clientSearchField: Locator;
+    private readonly clientRows: Locator;
+    private readonly clientRow: (fullName: string) => Locator;
+    private readonly clientDeleteIcon: (fullName: string) => Locator;
+    private readonly deleteConfirmationDialog: Locator;
+    private readonly confirmDeleteClientButton: Locator;
 
     constructor(page: Page) {
         this.page = page;
@@ -51,11 +57,16 @@ export class ClientsPage {
         this.taxAndPiiSection = page.getByRole('button', { name: 'TAX & PII' });
         this.confirmedConsentcheckbox = page.locator('#consent_confirmed');
         this.createdClientButton = page.getByTestId('client-form-save');
-
-    }
-
-    async clickedClientSec(): Promise<void> {
-        await this.clickedClientsSection.click();
+        this.clientSearchField = page.getByTestId('clients-search');
+        this.clientRows = page.getByRole('row');
+        this.clientRow = (fullName) => this.clientRows.filter({ hasText: fullName });
+        this.clientDeleteIcon = (fullName) =>
+            this.clientRow(fullName).locator('button:has(svg.lucide-trash-2)');
+        this.deleteConfirmationDialog = page.getByRole('alertdialog');
+        this.confirmDeleteClientButton = this.deleteConfirmationDialog.getByRole('button', {
+            name: 'Delete client',
+            exact: true,
+        });
     }
 
     async clickOnNewClientButton(): Promise<void> {
@@ -120,5 +131,28 @@ export class ClientsPage {
                 ),
             ),
         ).toBeVisible();
+    }
+
+    async clickedClientSec(): Promise<void> {
+        await this.clickedClientsSection.click();
+    }
+    async searchClientByName(fullName: string): Promise<void> {
+        await this.clientSearchField.click();
+        await this.clientSearchField.fill(fullName);
+        await expect(this.clientRow(fullName)).toBeVisible();
+    }
+
+    async clickOnDeleteClientIcon(fullName: string): Promise<void> {
+        await expect(this.clientRow(fullName)).toBeVisible();
+        await expect(this.clientDeleteIcon(fullName)).toHaveCount(1);
+        await this.clientDeleteIcon(fullName).click();
+    }
+
+    async confirmDeleteClient(): Promise<void> {
+        await this.confirmDeleteClientButton.click();
+    }
+
+    async verifyClientDeleted(fullName: string): Promise<void> {
+        await expect(this.clientRow(fullName)).toHaveCount(0);
     }
 }

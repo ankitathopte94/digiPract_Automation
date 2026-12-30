@@ -7,11 +7,8 @@ type Fixtures = {
 };
 
 function getCredentials() {
-    const env = (globalThis as typeof globalThis & {
-        process?: { env?: Record<string, string | undefined> };
-    }).process?.env ?? {};
-    const username = env.DIGIPRACT_USERNAME;
-    const password = env.DIGIPRACT_PASSWORD;
+    const username = process.env.DIGIPRACT_USERNAME;
+    const password = process.env.DIGIPRACT_PASSWORD;
 
     if (!username || !password) {
         throw new Error(
@@ -40,7 +37,7 @@ export const test = base.extend<Fixtures>({
         const loginPage = new LoginPage(page);
 
         await loginPage.navigateToLoginPage();
-        await loginPage.Login(username, password);
+        await loginPage.login(username, password);
         await use(page);
     },
 });

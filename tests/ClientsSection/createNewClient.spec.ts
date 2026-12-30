@@ -1,10 +1,10 @@
 import { test } from '../../fixtures/auth';
-import { appendAndReadClientTestData } from '../../fixtures/clientTestData';
+import { createClientTestData } from '../../fixtures/clientTestData';
 import { ClientsPage } from '../../pages/clients';
 
 test('Create a new client', async ({ authenticatedPage }) => {
     const clientsPage = new ClientsPage(authenticatedPage);
-    const clientDetails = await appendAndReadClientTestData();
+    const clientDetails = createClientTestData();
 
     await test.step('Click on the Clients section', async () => {
         await clientsPage.clickedClientSec();
@@ -23,7 +23,27 @@ test('Create a new client', async ({ authenticatedPage }) => {
         await clientsPage.createClientButton();
     });
 
-    await test.step('Verify Excel data matches the created client in the UI', async () => {
+    await test.step('Verify the generated client data in the UI', async () => {
         await clientsPage.verifyClientDataMatchesUI(clientDetails);
+    });
+
+    await test.step('Return to the Clients page', async () => {
+        await clientsPage.clickedClientSec();
+    });
+
+    await test.step('Search for the created client', async () => {
+        await clientsPage.searchClientByName(clientDetails.fullName);
+    });
+
+    await test.step('Click on the delete icon for the created client', async () => {
+        await clientsPage.clickOnDeleteClientIcon(clientDetails.fullName);
+    });
+
+    await test.step('Confirm the client deletion', async () => {
+        await clientsPage.confirmDeleteClient();
+    });
+
+    await test.step('Verify the client record is deleted', async () => {
+        await clientsPage.verifyClientDeleted(clientDetails.fullName);
     });
 });
